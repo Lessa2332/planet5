@@ -1,0 +1,1304 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#070B19" />
+  <title>Земля — Жива Планета</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    :root { --safe-top: env(safe-area-inset-top, 10px); --safe-bottom: env(safe-area-inset-bottom, 12px); }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    html, body {
+      margin:0; padding:0; width:100%; height:100%; height:100dvh; overflow:hidden;
+      background: radial-gradient(circle at 50% 44%, #172554 0%, #090d1e 62%, #04060e 100%);
+      font-family:'Fredoka',-apple-system,BlinkMacSystemFont,sans-serif; color:#fff; touch-action:none;
+    }
+    #canvas-wrap { position:fixed; inset:0; z-index:1; touch-action:none; }
+    #fx-layer { position:fixed; inset:0; z-index:15; pointer-events:none; overflow:hidden; }
+
+    .toy-glass {
+      background:rgba(15,23,42,.82);
+      backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+      border:2px solid rgba(255,255,255,.16);
+      box-shadow:0 12px 30px rgba(0,0,0,.45), inset 0 2px 0 rgba(255,255,255,.14);
+    }
+    .toy-pill { transition:transform .22s cubic-bezier(.34,1.56,.64,1), background-color .2s, border-color .2s; box-shadow:0 6px 0 rgba(0,0,0,.35), 0 10px 20px rgba(0,0,0,.35); }
+    .toy-pill:active { transform:translateY(4px) scale(.93); box-shadow:0 2px 0 rgba(0,0,0,.35); }
+    .toy-pill.is-active {
+      border-color:#fde047;
+      background:linear-gradient(145deg, rgba(250,204,21,.34), rgba(56,189,248,.26));
+    }
+
+    @keyframes emojiPopBurst {
+      0%{opacity:1;transform:translate(-50%,-50%) scale(.3);}
+      55%{opacity:1;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy) - 18px)) scale(1.25) rotate(var(--rot));}
+      100%{opacity:0;transform:translate(calc(-50% + var(--dx)*1.35),calc(-50% + var(--dy) + 42px)) scale(.75) rotate(calc(var(--rot)*1.5));}
+    }
+    .burst-emoji { position:fixed; font-size:clamp(1.45rem,5vw,2.2rem); line-height:1; pointer-events:none; animation:emojiPopBurst .88s cubic-bezier(.22,1,.36,1) forwards; filter:drop-shadow(0 4px 10px rgba(0,0,0,.45)); z-index:16; }
+    @keyframes confettiFall {
+      0%{opacity:1;transform:translate3d(0,-10vh,0) rotate(0) scale(.7);}
+      75%{opacity:1;}
+      100%{opacity:0;transform:translate3d(var(--drift),105vh,0) rotate(var(--spin)) scale(1.1);}
+    }
+    .confetti-emoji { position:fixed; top:-40px; font-size:clamp(1.5rem,5.5vw,2.4rem); pointer-events:none; animation:confettiFall var(--dur,1.7s) ease-in forwards; z-index:16; }
+
+    /* === БІЧНЕ МЕНЮ === */
+    #side-menu {
+      position:fixed; left:0; top:0; bottom:0; width:270px; z-index:25;
+      transform:translateX(-100%);
+      transition:transform .35s cubic-bezier(.22,1,.36,1);
+      background:rgba(15,23,42,.97);
+      backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px);
+      border-right:2px solid rgba(255,255,255,.14);
+      padding: calc(env(safe-area-inset-top,10px) + 70px) 14px calc(env(safe-area-inset-bottom,12px) + 20px);
+      overflow-y:auto;
+    }
+    #side-menu.open { transform:translateX(0); }
+    #menu-toggle { position:fixed; left:12px; top:calc(env(safe-area-inset-top,10px) + 10px); z-index:26; width:46px; height:46px; }
+    .layer-item {
+      display:flex; align-items:center; gap:10px; padding:10px 12px; margin-bottom:8px;
+      border-radius:16px; background:rgba(255,255,255,.07);
+      border:2px solid rgba(255,255,255,.1); cursor:pointer;
+      transition:all .2s; font-size:15px; font-weight:600;
+    }
+    .layer-item:active { transform:scale(.96); }
+    .layer-item.active {
+      background:linear-gradient(145deg, rgba(250,204,21,.28), rgba(56,189,248,.2));
+      border-color:rgba(250,204,21,.7);
+    }
+    .layer-item .switch {
+      margin-left:auto; width:36px; height:20px; background:rgba(255,255,255,.2);
+      border-radius:999px; position:relative; transition:background .2s; flex-shrink:0;
+    }
+    .layer-item.active .switch { background:#22c55e; }
+    .layer-item .switch::after {
+      content:''; position:absolute; top:2px; left:2px;
+      width:16px; height:16px; border-radius:50%; background:#fff; transition:transform .2s;
+    }
+    .layer-item.active .switch::after { transform:translateX(16px); }
+
+    /* === ІНФО-КАРТКА === */
+    #info-card {
+      position:fixed; right:12px; top:calc(env(safe-area-inset-top,10px) + 110px);
+      width:min(310px, calc(100vw - 24px)); z-index:22; padding:16px; border-radius:20px;
+      transform:translateX(120%);
+      transition:transform .35s cubic-bezier(.22,1,.36,1);
+      max-height:calc(100dvh - 240px); overflow-y:auto;
+    }
+    #info-card.show { transform:translateX(0); }
+    #info-card h3 { margin:0 0 8px; font-size:18px; color:#fde047; }
+    #info-card p { margin:0 0 8px; font-size:13px; line-height:1.5; color:#e2e8f0; }
+    #info-card .fact-box { background:rgba(56,189,248,.15); border-radius:12px; padding:10px; font-size:12px; color:#bae6fd; margin-top:8px; }
+
+    #pause-btn.paused {
+      background:linear-gradient(145deg, rgba(239,68,68,.5), rgba(249,115,22,.4));
+      border-color:rgba(239,68,68,.8);
+    }
+    #stop-btn { transition:transform .15s; }
+    #stop-btn:active { transform:scale(.9); }
+    #stop-btn.speaking {
+      background:linear-gradient(145deg, rgba(239,68,68,.5), rgba(249,115,22,.4));
+      border-color:rgba(239,68,68,.8);
+      animation:pulseStop 1s ease-in-out infinite;
+    }
+    @keyframes pulseStop {
+      0%,100%{ transform:scale(1); }
+      50%{ transform:scale(1.08); }
+    }
+
+    /* === АТЛАС / ІНТЕРАКТИВ === */
+    #atlas-modal {
+      position:fixed; inset:0; z-index:45; background:rgba(2,6,23,.97);
+      display:none; flex-direction:column;
+      padding: calc(env(safe-area-inset-top,10px) + 10px) 12px calc(env(safe-area-inset-bottom,12px) + 10px);
+      overflow-y:auto;
+    }
+    #atlas-modal.open { display:flex; }
+    .atlas-topic {
+      background:rgba(15,23,42,.85); border:2px solid rgba(56,189,248,.3);
+      border-radius:18px; padding:14px; margin-bottom:10px;
+    }
+    .atlas-topic h4 { margin:0 0 6px; font-size:16px; color:#fde047; }
+    .atlas-topic p { margin:0 0 10px; font-size:13px; line-height:1.5; color:#cbd5e1; white-space:pre-line; }
+    .speak-btn {
+      background:rgba(56,189,248,.25); border:1px solid rgba(56,189,248,.6);
+      border-radius:999px; padding:5px 12px; font-size:12px; font-weight:600;
+      color:#bae6fd; cursor:pointer;
+    }
+    .speak-btn:active { transform:scale(.94); }
+    .speak-btn.speaking { background:rgba(239,68,68,.4); border-color:rgba(239,68,68,.8); }
+
+    /* === DRAG & DROP (внутрішня будова) === */
+    #inner-structure {
+      position:fixed; inset:0; z-index:45; background:rgba(2,6,23,.97);
+      display:none; flex-direction:column;
+      padding: calc(env(safe-area-inset-top,10px) + 10px) 12px calc(env(safe-area-inset-bottom,12px) + 10px);
+    }
+    #inner-structure.open { display:flex; }
+    #inner-canvas {
+      flex:1; border-radius:20px; overflow:hidden;
+      background:radial-gradient(circle at 50% 50%, #1e1b4b 0%, #020617 100%);
+      position:relative;
+      min-height:300px;
+    }
+    #inner-canvas canvas { display:block; width:100%; height:100%; }
+    .drag-labels {
+      display:grid; grid-template-columns:repeat(3,1fr); gap:8px;
+      padding:12px 0;
+    }
+    .drag-label {
+      background:rgba(56,189,248,.2); border:2px dashed rgba(56,189,248,.6);
+      border-radius:14px; padding:10px 6px; text-align:center;
+      font-size:12px; font-weight:700; color:#bae6fd; cursor:grab;
+      transition:all .2s;
+    }
+    .drag-label:active { cursor:grabbing; transform:scale(.96); }
+    .drag-label.placed { opacity:.35; cursor:default; }
+    .drag-label.correct { background:rgba(34,197,94,.4); border-color:#22c55e; color:#fff; }
+    .drag-label.wrong { background:rgba(239,68,68,.4); border-color:#ef4444; }
+    .drop-slot {
+      position:absolute; padding:6px 14px; border-radius:12px;
+      background:rgba(255,255,255,.1); border:2px dashed rgba(255,255,255,.4);
+      font-size:12px; font-weight:700; color:#fde047;
+      transform:translate(-50%,-50%);
+      transition:all .2s; pointer-events:auto;
+    }
+    .drop-slot.hover { background:rgba(250,204,21,.4); border-color:#fde047; transform:translate(-50%,-50%) scale(1.1); }
+    .drop-slot.filled { background:rgba(34,197,94,.4); border-color:#22c55e; }
+
+    .safe-top { padding-top:max(10px, var(--safe-top)); }
+    .safe-bottom { padding-bottom:max(12px, var(--safe-bottom)); }
+
+    /* === ПІДКАЗКА === */
+    @keyframes hintPulse {
+      0%,100%{ transform:translate(-50%,-50%) scale(1); opacity:.9; }
+      50%{ transform:translate(-50%,-50%) scale(1.35); opacity:.5; }
+    }
+    .hint-ring {
+      position:fixed; width:76px; height:76px; border-radius:50%;
+      border:4px dashed rgba(253,224,71,.85);
+      pointer-events:none; z-index:14;
+      animation:hintPulse 1.4s ease-in-out infinite;
+    }
+
+    /* === АТМОСФЕРА — легенда === */
+    .atm-legend {
+      position:fixed; right:12px; bottom:calc(env(safe-area-inset-bottom,12px) + 12px);
+      z-index:22; padding:10px 12px; border-radius:16px;
+      max-width:180px; font-size:11px;
+      transform:translateX(120%);
+      transition:transform .35s cubic-bezier(.22,1,.36,1);
+    }
+    .atm-legend.show { transform:translateX(0); }
+    .atm-legend .row { display:flex; align-items:center; gap:6px; margin:3px 0; color:#cbd5e1; }
+    .atm-legend .row .dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+  <div id="fx-layer"></div>
+
+  <!-- МЕНЮ -->
+  <button id="menu-toggle" onclick="SideMenu.toggle()" class="toy-glass toy-pill rounded-full flex items-center justify-center text-2xl pointer-events-auto">☰</button>
+
+  <aside id="side-menu">
+    <h3 class="text-sm font-bold text-amber-200 mb-3 px-1">ШАРИ ПЛАНЕТИ</h3>
+    <div class="layer-item" data-layer="atmosphere" onclick="LayerSystem.toggle('atmosphere')">
+      <span class="text-2xl">☁️</span><span>Атмосфера</span><span class="switch"></span>
+    </div>
+    <div class="layer-item" data-layer="hydrosphere" onclick="LayerSystem.toggle('hydrosphere')">
+      <span class="text-2xl">🌊</span><span>Гідросфера</span><span class="switch"></span>
+    </div>
+    <div class="layer-item" data-layer="biosphere" onclick="LayerSystem.toggle('biosphere')">
+      <span class="text-2xl">🌿</span><span>Біосфера</span><span class="switch"></span>
+    </div>
+    <div class="layer-item" data-layer="lithosphere" onclick="LayerSystem.toggle('lithosphere')">
+      <span class="text-2xl">🪨</span><span>Літосфера</span><span class="switch"></span>
+    </div>
+
+    <h3 class="text-sm font-bold text-sky-200 mb-3 mt-5 px-1">ДОСЛІДЖЕННЯ</h3>
+    <div class="layer-item" onclick="InnerStructure.open()">
+      <span class="text-2xl">🔬</span><span>Будова Землі</span>
+    </div>
+    <div class="layer-item" onclick="Atlas.open()">
+      <span class="text-2xl">📖</span><span>Атлас атмосфери</span>
+    </div>
+    <div class="layer-item" onclick="WeatherGame.open()">
+      <span class="text-2xl">🌦️</span><span>Погода за прикметами</span>
+    </div>
+  </aside>
+
+  <!-- ІНФО-КАРТКА -->
+  <aside id="info-card" class="toy-glass">
+    <h3 id="info-title">Атмосфера</h3>
+    <p id="info-desc">Опис шару...</p>
+    <div class="fact-box" id="info-fact">💡 Цікавий факт</div>
+    <button id="info-speak-btn" class="speak-btn mt-2" onclick="Speech.toggleInfo()">▶ Прослухати</button>
+  </aside>
+
+  <!-- ЛЕГЕНДА АТМОСФЕРИ -->
+  <div id="atm-legend" class="atm-legend toy-glass">
+    <div class="text-[10px] font-bold text-amber-200 mb-1">ШАРИ АТМОСФЕРИ</div>
+    <div class="row"><span class="dot" style="background:#38bdf8;"></span>Екзосфера</div>
+    <div class="row"><span class="dot" style="background:#818cf8;"></span>Термосфера</div>
+    <div class="row"><span class="dot" style="background:#a78bfa;"></span>Мезосфера</div>
+    <div class="row"><span class="dot" style="background:#f472b6;"></span>Стратосфера</div>
+    <div class="row"><span class="dot" style="background:#fbbf24;"></span>Тропосфера</div>
+  </div>
+
+  <!-- ВЕРХНЯ ПАНЕЛЬ -->
+  <header class="fixed top-0 left-0 right-0 z-20 safe-top px-3 sm:px-5 pointer-events-none">
+    <div class="max-w-xl mx-auto flex items-center justify-between gap-2" style="margin-left:64px;">
+      <button id="status-badge" onclick="PartySystem.trigger()" class="toy-glass toy-pill pointer-events-auto rounded-full px-3 py-2 flex items-center gap-2">
+        <span id="status-emoji" class="text-2xl">🌍</span>
+        <span id="status-tag" class="text-sm font-bold text-amber-200">ЗЕМЛЯ</span>
+      </button>
+      <div class="flex items-center gap-2">
+        <button id="stop-btn" onclick="Speech.stopAll()" class="toy-glass toy-pill pointer-events-auto rounded-full w-12 h-12 flex items-center justify-center text-xl" title="Зупинити озвучку">⏹</button>
+        <button id="pause-btn" onclick="Rotation.toggle()" class="toy-glass toy-pill pointer-events-auto rounded-full w-12 h-12 flex items-center justify-center text-xl">⏸</button>
+        <button id="sound-btn" onclick="SoundFX.toggleAndUpdate()" class="toy-glass toy-pill pointer-events-auto rounded-full w-12 h-12 flex items-center justify-center text-2xl">🔊</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ZOOM -->
+  <div id="zoom-controls" class="fixed left-3 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-2 pointer-events-auto">
+    <button onclick="GlobeControls.zoom(1.25)" class="toy-glass rounded-full w-11 h-11 flex items-center justify-center text-xl">🔍+</button>
+    <button onclick="GlobeControls.zoom(0.8)" class="toy-glass rounded-full w-11 h-11 flex items-center justify-center text-xl">🔍−</button>
+    <button onclick="GlobeControls.reset()" class="toy-glass rounded-full w-11 h-11 flex items-center justify-center text-lg">🏠</button>
+  </div>
+
+  <!-- АТЛАС -->
+  <div id="atlas-modal">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="text-xl font-bold text-amber-200">📖 Атлас</h2>
+      <button onclick="Atlas.close()" class="toy-glass rounded-full w-11 h-11 flex items-center justify-center text-xl">✕</button>
+    </div>
+    <div id="atlas-content"></div>
+  </div>
+
+  <!-- ВНУТРІШНЯ БУДОВА -->
+  <div id="inner-structure">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="text-xl font-bold text-amber-200">🔬 Будова Землі</h2>
+      <button onclick="InnerStructure.close()" class="toy-glass rounded-full w-11 h-11 flex items-center justify-center text-xl">✕</button>
+    </div>
+    <p class="text-xs text-slate-300 mb-2 px-1">Перетягни назви шарів на їхні місця на розрізі планети 👇</p>
+    <div id="inner-canvas"></div>
+    <div id="inner-labels" class="drag-labels"></div>
+    <p id="inner-status" class="text-sm text-center font-bold mt-1" style="color:#94a3b8;"></p>
+  </div>
+
+  <!-- WEBGL LOST -->
+  <div id="webgl-lost-modal" class="fixed inset-0 z-50 bg-slate-950/90 hidden items-center justify-center p-6">
+    <div class="toy-glass rounded-3xl p-6 text-center flex flex-col items-center gap-4">
+      <div class="text-5xl">🌍✨</div>
+      <button onclick="location.reload()" class="toy-pill px-6 py-3 rounded-full bg-amber-400 text-slate-950 font-bold text-lg">🔄 Перезапустити</button>
+    </div>
+  </div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (v,a,b) => Math.max(a, Math.min(b,v));
+
+/* ============================================================
+   1. ЗВУК
+   ============================================================ */
+const SoundFX = (() => {
+  let ctx=null, enabled=true;
+  function ensure(){ if(!enabled) return null;
+    if(!ctx){ const AC=window.AudioContext||window.webkitAudioContext; if(AC) ctx=new AC(); }
+    if(ctx && ctx.state==='suspended') ctx.resume().catch(()=>{});
+    return ctx;
+  }
+  function tone(f1,f2,dur,type='sine',g=.14){
+    const c=ensure(); if(!c) return;
+    const now=c.currentTime, o=c.createOscillator(), gn=c.createGain();
+    o.type=type; o.frequency.setValueAtTime(f1,now);
+    o.frequency.exponentialRampToValueAtTime(Math.max(40,f2),now+dur);
+    gn.gain.setValueAtTime(.001,now); gn.gain.linearRampToValueAtTime(g,now+.02);
+    gn.gain.exponentialRampToValueAtTime(.0008,now+dur);
+    o.connect(gn); gn.connect(c.destination); o.start(now); o.stop(now+dur+.02);
+  }
+  function noise(dur,freq=800,g=.09){
+    const c=ensure(); if(!c) return;
+    const now=c.currentTime, n=Math.floor(c.sampleRate*dur);
+    const buf=c.createBuffer(1,n,c.sampleRate), d=buf.getChannelData(0);
+    for(let i=0;i<n;i++) d[i]=(Math.random()*2-1)*(1-i/n);
+    const s=c.createBufferSource(); s.buffer=buf;
+    const f=c.createBiquadFilter(); f.type='bandpass'; f.frequency.setValueAtTime(freq,now);
+    const gn=c.createGain(); gn.gain.setValueAtTime(g,now); gn.gain.exponentialRampToValueAtTime(.001,now+dur);
+    s.connect(f); f.connect(gn); gn.connect(c.destination); s.start(now);
+  }
+  return {
+    pop(){tone(320,680,.14,'sine',.15)},
+    chime(){tone(523,659,.16,'triangle',.13); setTimeout(()=>tone(659,784,.2,'triangle',.13),80)},
+    splash(){noise(.26,520,.12); tone(220,440,.22,'sine',.1)},
+    wind(){noise(.32,340,.11)},
+    rumble(){tone(130,58,.34,'sawtooth',.09)},
+    level(){[523,659,784,1046].forEach((n,i)=>setTimeout(()=>tone(n,n*1.12,.22,'triangle',.14),i*90))},
+    party(){[523,659,784,1046,1318].forEach((n,i)=>setTimeout(()=>tone(n,n*1.15,.18,'triangle',.13),i*75))},
+    toggle(){ enabled=!enabled; if(enabled) this.chime(); $('sound-btn').textContent=enabled?'🔊':'🔇'; return enabled; },
+    toggleAndUpdate(){ this.toggle(); }
+  };
+})();
+
+/* ============================================================
+   2. ОЗВУЧКА — з контролем
+   ============================================================ */
+const Speech = (() => {
+  let currentText = '';
+  let voice = null;
+  let speaking = false;
+  let lastInfoText = '';
+  let infoSpeaking = false;
+
+  function pickVoice() {
+    if (!('speechSynthesis' in window)) return;
+    const voices = speechSynthesis.getVoices();
+    voice = voices.find(v => v.lang === 'uk-UA')
+         || voices.find(v => v.lang.startsWith('uk'))
+         || voices.find(v => v.lang.startsWith('ru'))
+         || voices.find(v => v.lang.startsWith('en'))
+         || null;
+  }
+  if ('speechSynthesis' in window) {
+    speechSynthesis.onvoiceschanged = pickVoice;
+    pickVoice();
+  }
+
+  function updateStopBtn(state) {
+    const btn = $('stop-btn');
+    if (!btn) return;
+    if (state) btn.classList.add('speaking');
+    else btn.classList.remove('speaking');
+  }
+
+  function speak(text, opts = {}) {
+    if (!('speechSynthesis' in window) || !text) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'uk-UA';
+    u.rate = 0.95; u.pitch = 1.05;
+    if (voice) u.voice = voice;
+    u.onstart = () => { speaking = true; updateStopBtn(true); };
+    u.onend = () => { speaking = false; updateStopBtn(false); if (opts.onend) opts.onend(); };
+    u.onerror = () => { speaking = false; updateStopBtn(false); };
+    speechSynthesis.speak(u);
+    currentText = text;
+    lastInfoText = text;
+  }
+
+  function stop() {
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    speaking = false;
+    infoSpeaking = false;
+    updateStopBtn(false);
+    const infoBtn = $('info-speak-btn');
+    if (infoBtn) { infoBtn.textContent = '▶ Прослухати'; infoBtn.classList.remove('speaking'); }
+  }
+
+  return {
+    speak,
+    stopAll() { stop(); SoundFX.pop(); },
+    stop() { stop(); },
+    toggleInfo() {
+      const btn = $('info-speak-btn');
+      if (infoSpeaking) {
+        stop();
+      } else {
+        infoSpeaking = true;
+        btn.textContent = '⏹ Зупинити';
+        btn.classList.add('speaking');
+        speak(lastInfoText, { onend: () => {
+          infoSpeaking = false;
+          btn.textContent = '▶ Прослухати';
+          btn.classList.remove('speaking');
+        }});
+      }
+    },
+    setInfo(text) { lastInfoText = text; },
+    get speaking() { return speaking; }
+  };
+})();
+
+/* ============================================================
+   3. HW ADAPTATION
+   ============================================================ */
+const HW = (() => {
+  const ua = navigator.userAgent || '';
+  const mobile = /Android|iPhone|iPad|iPod/i.test(ua) || innerWidth < 768;
+  const cores = navigator.hardwareConcurrency || 4;
+  const mem = navigator.deviceMemory || 4;
+  const low = mobile && (cores <= 4 || mem <= 3);
+  return { mobile, low, dpr: low?Math.min(devicePixelRatio||1,1.35):Math.min(devicePixelRatio||1,2), segs: low?32:64, stars: low?500:1200 };
+})();
+
+/* ============================================================
+   4. СТАН
+   ============================================================ */
+const State = {
+  layers: { atmosphere:false, hydrosphere:false, biosphere:false, lithosphere:true },
+  rotating: true,
+  zoom: 1, minZoom: 0.65, maxZoom: HW.low?5.5:8
+};
+
+/* ============================================================
+   5. THREE.JS
+   ============================================================ */
+let scene, camera, renderer, spinGroup, tiltGroup;
+const layerMeshes = {};
+let atmosphereHalo, cloudsGroup, rocketGroup, birdsGroup, riversGroup, lakesGroup, fishGroup;
+let isDragging = false, lastX = 0, lastY = 0, rotVel = 0.0025;
+const clock = new THREE.Clock();
+
+const TEXTURES = {
+  day:   'https://unpkg.com/three-globe@2.31.0/example/img/earth-blue-marble.jpg',
+  night: 'https://unpkg.com/three-globe@2.31.0/example/img/earth-night.jpg',
+  clouds:'https://unpkg.com/three-globe@2.31.0/example/img/clouds.png',
+  water: 'https://unpkg.com/three-globe@2.31.0/example/img/earth-water.png'
+};
+
+const ATMO_VERT = `varying vec3 vNormal; varying vec3 vPos;
+void main(){ vNormal=normalize(normalMatrix*normal); vec4 mv=modelViewMatrix*vec4(position,1.0); vPos=mv.xyz; gl_Position=projectionMatrix*mv; }`;
+const ATMO_FRAG = `varying vec3 vNormal; varying vec3 vPos; uniform vec3 uColor; uniform float uIntensity;
+void main(){ vec3 v=normalize(-vPos); float rim=1.0-max(0.0,dot(v,vNormal)); float glow=pow(rim,2.4)*uIntensity; gl_FragColor=vec4(uColor,glow); }`;
+
+function loadTexture(url, fallback) {
+  return new Promise(resolve => {
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin('anonymous');
+    let done = false;
+    loader.load(url, t => { done=true; t.anisotropy=4; resolve(t); }, undefined, () => { if(!done){ done=true; resolve(fallback?fallback():null); } });
+    setTimeout(()=>{ if(!done){ done=true; resolve(fallback?fallback():null); } }, 8000);
+  });
+}
+function fallbackTexture(a, b) {
+  const c = document.createElement('canvas'); c.width=512; c.height=256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0,0,0,256);
+  g.addColorStop(0,a); g.addColorStop(1,b);
+  ctx.fillStyle=g; ctx.fillRect(0,0,512,256);
+  return new THREE.CanvasTexture(c);
+}
+function latLonPos(lat, lon, r) {
+  const phi = THREE.MathUtils.degToRad(90-lat), theta = THREE.MathUtils.degToRad(lon+180);
+  return new THREE.Vector3(-r*Math.sin(phi)*Math.cos(theta), r*Math.cos(phi), r*Math.sin(phi)*Math.sin(theta));
+}
+
+async function init3D() {
+  const wrap = $('canvas-wrap');
+  scene = new THREE.Scene();
+  const portrait = innerHeight > innerWidth;
+  camera = new THREE.PerspectiveCamera(portrait?50:44, innerWidth/innerHeight, .1, 200);
+  camera.position.set(0,1.2,portrait?10:8.5);
+  renderer = new THREE.WebGLRenderer({ antialias:!HW.low, alpha:true, powerPreference:'high-performance' });
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(HW.dpr);
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  wrap.appendChild(renderer.domElement);
+  renderer.domElement.addEventListener('webglcontextlost', e => {
+    e.preventDefault();
+    $('webgl-lost-modal').classList.remove('hidden');
+    $('webgl-lost-modal').classList.add('flex');
+  });
+
+  scene.add(new THREE.AmbientLight(0xffffff, .7));
+  const sun = new THREE.DirectionalLight(0xfffbeb, 1.4); sun.position.set(7,5,7); scene.add(sun);
+  const rim = new THREE.DirectionalLight(0x38bdf8, .5); rim.position.set(-6,-3,-5); scene.add(rim);
+
+  const starPos = new Float32Array(HW.stars*3);
+  for (let i=0;i<HW.stars;i++){
+    const r=40+Math.random()*40, th=Math.random()*Math.PI*2, ph=Math.acos(2*Math.random()-1);
+    starPos[i*3]=r*Math.sin(ph)*Math.cos(th);
+    starPos[i*3+1]=r*Math.sin(ph)*Math.sin(th);
+    starPos[i*3+2]=r*Math.cos(ph);
+  }
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute('position', new THREE.BufferAttribute(starPos,3));
+  scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ color:0xfef9c3, size:.22, transparent:true, opacity:.85 })));
+
+  spinGroup = new THREE.Group(); scene.add(spinGroup);
+  tiltGroup = new THREE.Group(); tiltGroup.rotation.z = THREE.MathUtils.degToRad(20); spinGroup.add(tiltGroup);
+
+  const [texDay, texNight, texClouds] = await Promise.all([
+    loadTexture(TEXTURES.day, () => fallbackTexture('#1e40af','#065f46')),
+    loadTexture(TEXTURES.night, () => fallbackTexture('#020617','#0f172a')),
+    loadTexture(TEXTURES.clouds, () => fallbackTexture('#e2e8f0','#94a3b8'))
+  ]);
+
+  const R = 2.5, segs = HW.segs;
+
+  // === ЛІТОСФЕРА ===
+  const lithoMat = new THREE.MeshStandardMaterial({ map:texDay, roughness:.75, metalness:0 });
+  lithoMat.emissive = new THREE.Color(0xffffff);
+  lithoMat.emissiveMap = texNight;
+  lithoMat.emissiveIntensity = .55;
+  const litho = new THREE.Mesh(new THREE.SphereGeometry(R, segs, segs), lithoMat);
+  tiltGroup.add(litho);
+  layerMeshes.lithosphere = litho;
+
+  // === ГІДРОСФЕРА (океан + річки + озера + хвилі + риби) ===
+  const hydro = new THREE.Group();
+  hydro.visible = false;
+
+  // Океан
+  const ocean = new THREE.Mesh(
+    new THREE.SphereGeometry(R*1.005, segs, segs),
+    new THREE.MeshPhongMaterial({ color:0x0284c7, transparent:true, opacity:.42, shininess:120, side:THREE.DoubleSide, depthWrite:false })
+  );
+  hydro.add(ocean);
+
+  // Річки (3D-стрічки)
+  riversGroup = new THREE.Group();
+  const riverMat = new THREE.MeshBasicMaterial({ color:0x38bdf8 });
+  const RIVERS = [
+    [[50,10],[48,15],[45,22],[42,28],[38,32],[35,36]],  // Дунай
+    [[22,32],[25,32],[28,33],[31,31]],                   // Ніл (низ)
+    [[-3,-60],[-5,-55],[-3,-50]],                         // Амазонка
+    [[35,-105],[38,-100],[42,-95]],                       // Міссісіпі
+    [[48,90],[50,95],[52,100],[55,105]]                   // Єнісей
+  ];
+  RIVERS.forEach(path => {
+    const pts = path.map(([lat,lon]) => latLonPos(lat, lon, R*1.012));
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const geo = new THREE.TubeGeometry(curve, 20, 0.012, 4, false);
+    riversGroup.add(new THREE.Mesh(geo, riverMat));
+  });
+  hydro.add(riversGroup);
+
+  // Озера (диски)
+  lakesGroup = new THREE.Group();
+  const lakeMat = new THREE.MeshBasicMaterial({ color:0x0ea5e9, side:THREE.DoubleSide });
+  [[45,25],[47,28],[44,22],[10,35],[-15,28],[-3,-60],[42,-88],[15,20]].forEach(([lat,lon]) => {
+    const lake = new THREE.Mesh(new THREE.CircleGeometry(0.035, 8), lakeMat);
+    lake.position.copy(latLonPos(lat, lon, R*1.013));
+    lake.lookAt(0,0,0);
+    lakesGroup.add(lake);
+  });
+  hydro.add(lakesGroup);
+
+  // Риби/дельфіни
+  fishGroup = new THREE.Group();
+  const fishMat = new THREE.MeshStandardMaterial({ color:0x0ea5e9, roughness:.3 });
+  [[10,-140],[-22,-20],[-14,72],[5,110],[-30,150]].forEach(([lat,lon]) => {
+    const w = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), fishMat);
+    w.scale.set(0.7, 0.5, 2.0);
+    w.position.copy(latLonPos(lat, lon, R*1.02));
+    w.lookAt(0,0,0);
+    fishGroup.add(w);
+  });
+  hydro.add(fishGroup);
+
+  tiltGroup.add(hydro);
+  layerMeshes.hydrosphere = hydro;
+
+  // === БІОСФЕРА ===
+  const bio = new THREE.Group();
+  bio.visible = false;
+  const trunkMat = new THREE.MeshStandardMaterial({ color:0x92400e });
+  const leafMat = new THREE.MeshStandardMaterial({ color:0x22c55e });
+  [[48,22],[54,65],[-8,-56],[42,-95],[-24,135],[14,24],[-3,-60],[35,-105]].forEach(([lat,lon],i) => {
+    const g = new THREE.Group();
+    g.position.copy(latLonPos(lat,lon,R*1.01));
+    g.lookAt(0,0,0); g.rotateX(-Math.PI/2);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.015,.022,.07,5), trunkMat); trunk.position.y=.035;
+    const crown = i%2===0
+      ? new THREE.Mesh(new THREE.ConeGeometry(.07,.16,6), leafMat)
+      : new THREE.Mesh(new THREE.DodecahedronGeometry(.065,0), leafMat);
+    crown.position.y = .12;
+    g.add(trunk, crown); bio.add(g);
+  });
+  tiltGroup.add(bio);
+  layerMeshes.biosphere = bio;
+
+  // === АТМОСФЕРА (багатошарова) ===
+  const atmo = new THREE.Group();
+  atmo.visible = false;
+
+  // 5 шарів атмосфери з різним кольором і висотою
+  const ATM_LAYERS = [
+    { r: R*1.03,  color: 0xfbbf24, op: 0.10 },  // тропосфера (жовтий — найнижчий)
+    { r: R*1.10,  color: 0xf472b6, op: 0.08 },  // стратосфера (рожевий)
+    { r: R*1.20,  color: 0xa78bfa, op: 0.07 },  // мезосфера (фіолетовий)
+    { r: R*1.35,  color: 0x818cf8, op: 0.06 },  // термосфера (індиго)
+    { r: R*1.55,  color: 0x38bdf8, op: 0.05 }   // екзосфера (синій)
+  ];
+  const atmoSphereMat = (color, op) => new THREE.MeshBasicMaterial({
+    color, transparent:true, opacity:op, side:THREE.BackSide, depthWrite:false
+  });
+  ATM_LAYERS.forEach(layer => {
+    atmo.add(new THREE.Mesh(new THREE.SphereGeometry(layer.r, segs, segs), atmoSphereMat(layer.color, layer.op)));
+  });
+
+  // Хмари
+  cloudsGroup = new THREE.Group();
+  const cloudMat = new THREE.MeshStandardMaterial({ map:texClouds, transparent:true, opacity:.7, depthWrite:false, side:THREE.DoubleSide });
+  cloudsGroup.add(new THREE.Mesh(new THREE.SphereGeometry(R*1.04, segs, segs), cloudMat));
+  atmo.add(cloudsGroup);
+
+  // Ракета (анімована — летить угору)
+  rocketGroup = new THREE.Group();
+  const rocketBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.02, 0.025, 0.18, 8),
+    new THREE.MeshStandardMaterial({ color:0xe2e8f0, metalness:.6, roughness:.3 })
+  );
+  const rocketNose = new THREE.Mesh(
+    new THREE.ConeGeometry(0.025, 0.06, 8),
+    new THREE.MeshStandardMaterial({ color:0xef4444 })
+  );
+  rocketNose.position.y = 0.12;
+  const rocketFin = new THREE.Mesh(
+    new THREE.ConeGeometry(0.04, 0.06, 4),
+    new THREE.MeshStandardMaterial({ color:0xef4444 })
+  );
+  rocketFin.position.y = -0.08;
+  rocketGroup.add(rocketBody, rocketNose, rocketFin);
+  const rocketOrbit = new THREE.Group();
+  rocketOrbit.add(rocketGroup);
+  atmo.add(rocketOrbit);
+  layerMeshes.rocketOrbit = rocketOrbit;
+
+  // Пташки (в тропосфері, літають)
+  birdsGroup = new THREE.Group();
+  const birdMat = new THREE.MeshBasicMaterial({ color:0x1e293b });
+  for (let i=0;i<10;i++) {
+    const b = new THREE.Group();
+    const wing1 = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.05, 3), birdMat);
+    wing1.rotation.z = Math.PI/3;
+    const wing2 = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.05, 3), birdMat);
+    wing2.rotation.z = -Math.PI/3;
+    b.add(wing1, wing2);
+    const a = (i / 10) * Math.PI * 2;
+    b.position.set(Math.cos(a)*R*1.045, 0.4 + Math.sin(a*2)*0.1, Math.sin(a)*R*1.045);
+    birdsGroup.add(b);
+  }
+  atmo.add(birdsGroup);
+
+  tiltGroup.add(atmo);
+  layerMeshes.atmosphere = atmo;
+
+  setupInteractions();
+}
+
+function setupInteractions() {
+  const el = renderer.domElement;
+  el.addEventListener('pointerdown', e => { isDragging=true; lastX=e.clientX; lastY=e.clientY; rotVel=0; });
+  el.addEventListener('pointermove', e => {
+    if (!isDragging || !spinGroup) return;
+    const dx=e.clientX-lastX, dy=e.clientY-lastY;
+    lastX=e.clientX; lastY=e.clientY;
+    spinGroup.rotation.y += dx*.0085;
+    rotVel = dx*.004;
+    tiltGroup.rotation.x = clamp(tiltGroup.rotation.x + dy*.004, -.6, .6);
+  });
+  el.addEventListener('pointerup', () => isDragging=false);
+  el.addEventListener('pointercancel', () => isDragging=false);
+
+  let pinchStart=0;
+  el.addEventListener('touchstart', e => {
+    if (e.touches.length===2) pinchStart = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
+  }, {passive:true});
+  el.addEventListener('touchmove', e => {
+    if (e.touches.length===2 && pinchStart) {
+      const d = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
+      GlobeControls.zoom(d/pinchStart);
+      pinchStart = d;
+    }
+  }, {passive:true});
+}
+
+const GlobeControls = {
+  zoom(factor) {
+    State.zoom = clamp(State.zoom * factor, State.minZoom, State.maxZoom);
+    if (!camera) return;
+    const portrait = innerHeight > innerWidth;
+    const base = portrait ? 10 : 8.5;
+    camera.position.z = Math.max(base / State.zoom, 3.2);
+  },
+  reset() {
+    State.zoom = 1;
+    if (camera) camera.position.set(0, 1.2, innerHeight > innerWidth ? 10 : 8.5);
+    if (spinGroup) spinGroup.rotation.set(0,0,0);
+    if (tiltGroup) tiltGroup.rotation.set(0,0,THREE.MathUtils.degToRad(20));
+    SoundFX.pop();
+  }
+};
+
+/* ============================================================
+   6. ОБЕРТАННЯ
+   ============================================================ */
+const Rotation = {
+  toggle() {
+    State.rotating = !State.rotating;
+    const btn = $('pause-btn');
+    if (State.rotating) { btn.textContent='⏸'; btn.classList.remove('paused'); }
+    else { btn.textContent='▶'; btn.classList.add('paused'); }
+    SoundFX.pop();
+  }
+};
+
+/* ============================================================
+   7. ІНФО ПРО ШАРИ
+   ============================================================ */
+const LAYER_INFO = {
+  atmosphere: {
+    emoji: '☁️', name: 'Атмосфера',
+    desc: 'Повітряна оболонка Землі. Має 5 шарів: тропосфера (хмари, пташки), стратосфера (озоновий шар), мезосфера, термосфера (полярні сяйва), екзосфера (космос, супутники).',
+    fact: '💡 У тропосфері літають птахи й утворюються хмари. А ракети пролітають усі 5 шарів!',
+    speak: 'Атмосфера — це повітряна оболонка Землі. Вона має п\'ять шарів. У тропосфері літають птахи та утворюються хмари. У стратосфері — озоновий шар. У термосфері бувають полярні сяйва. А екзосфера переходить у космос, де літають супутники та ракети.'
+  },
+  hydrosphere: {
+    emoji: '🌊', name: 'Гідросфера',
+    desc: 'Уся вода планети: океани, моря, річки, озера, льодовики. 71% поверхні Землі вкрито водою. Річки течуть із гір до морів, а в озерах стояча вода.',
+    fact: '💡 Найдовша річка світу — Ніл (6650 км), а найглибше озеро — Байкал (1642 м).',
+    speak: 'Гідросфера — це уся вода на Землі: океани, моря, річки, озера та льодовики. Сімдесят один відсоток поверхні вкрито водою. Річки течуть із гір до морів, а в озерах вода стояча.'
+  },
+  biosphere: {
+    emoji: '🌿', name: 'Біосфера',
+    desc: 'Усе живе на планеті: рослини, тварини, птахи, комахи, люди. Існує завдяки атмосфері, гідросфері та літосфері.',
+    fact: '💡 Науковці описали близько 8,7 мільйонів видів живих істот.',
+    speak: 'Біосфера — це усе живе на планеті: рослини, тварини, птахи, комахи та люди. Вона існує завдяки атмосфері, гідросфері та літосфері.'
+  },
+  lithosphere: {
+    emoji: '🪨', name: 'Літосфера',
+    desc: 'Тверда оболонка Землі. Складається з трьох шарів: кора (тонка, 5-70 км), мантія (гаряча, ~2900 км) і ядро (розпечене, ~3470 км).',
+    fact: '💡 Ядро Землі гарячіше за поверхню Сонця — близько 6000°C!',
+    speak: 'Літосфера — це тверда оболонка Землі. Вона складається з трьох шарів: кора, мантія та ядро. Кора тонка, мантія гаряча, а ядро розпечене до шести тисяч градусів.'
+  }
+};
+
+/* ============================================================
+   8. СИСТЕМА ШАРІВ
+   ============================================================ */
+const LayerSystem = {
+  toggle(id) {
+    State.layers[id] = !State.layers[id];
+    this.apply(id);
+    this.updateUI(id);
+    this.showInfo(id);
+
+    if (id === 'atmosphere') { State.layers[id] ? SoundFX.wind() : SoundFX.pop(); }
+    else if (id === 'hydrosphere') { State.layers[id] ? SoundFX.splash() : SoundFX.pop(); }
+    else if (id === 'lithosphere') { SoundFX.rumble(); }
+    else { SoundFX.pop(); }
+
+    // Показати/сховати легенду атмосфери
+    $('atm-legend').classList.toggle('show', State.layers.atmosphere);
+
+    spawnBurst(innerWidth/2, innerHeight - 120, [LAYER_INFO[id].emoji, '✨']);
+  },
+  apply(id) {
+    const on = State.layers[id];
+    if (layerMeshes[id]) layerMeshes[id].visible = on;
+  },
+  updateUI(id) {
+    const on = State.layers[id];
+    document.querySelectorAll(`.layer-item[data-layer="${id}"]`).forEach(el => {
+      el.classList.toggle('active', on);
+    });
+  },
+  showInfo(id) {
+    const info = LAYER_INFO[id];
+    $('info-title').textContent = info.name;
+    $('info-desc').textContent = info.desc;
+    $('info-fact').textContent = info.fact;
+    $('info-card').classList.add('show');
+    Speech.stop();
+    Speech.setInfo(info.speak);
+    // Не запускаємо автоматично — дитина сама тисне ▶
+    $('info-speak-btn').textContent = '▶ Прослухати';
+    $('info-speak-btn').classList.remove('speaking');
+    clearTimeout(this._t);
+    this._t = setTimeout(() => $('info-card').classList.remove('show'), 12000);
+  }
+};
+
+/* ============================================================
+   9. БІЧНЕ МЕНЮ
+   ============================================================ */
+const SideMenu = {
+  toggle() {
+    $('side-menu').classList.toggle('open');
+    SoundFX.pop();
+  },
+  close() { $('side-menu').classList.remove('open'); }
+};
+
+/* ============================================================
+   10. ВНУТРІШНЯ БУДОВА ЗЕМЛІ (drag & drop)
+   ============================================================ */
+const InnerStructure = {
+  scene: null, camera: null, renderer: null, animId: null,
+  slots: [], labels: [], correct: 0, initialized: false,
+
+  open() {
+    $('inner-structure').classList.add('open');
+    SideMenu.close();
+    SoundFX.chime();
+    if (!this.initialized) {
+      this.init();
+      this.initialized = true;
+    }
+    // Рестарт
+    this.reset();
+    this.loop();
+  },
+
+  close() {
+    $('inner-structure').classList.remove('open');
+    if (this.animId) cancelAnimationFrame(this.animId);
+    this.animId = null;
+  },
+
+  init() {
+    const container = $('inner-canvas');
+    this.scene = new THREE.Scene();
+    this.scene.background = null;
+
+    const updateSize = () => {
+      const w = container.clientWidth, h = container.clientHeight;
+      if (w === 0 || h === 0) return;
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(w, h, false);
+    };
+
+    this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+    this.camera.position.set(0, 0, 6.5);
+
+    this.renderer = new THREE.WebGLRenderer({ antialias: !HW.low, alpha: true });
+    this.renderer.setPixelRatio(HW.dpr);
+    container.innerHTML = '';
+    container.appendChild(this.renderer.domElement);
+
+    // Світло
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.9));
+    const dl = new THREE.DirectionalLight(0xffffff, 1.0);
+    dl.position.set(3, 3, 5);
+    this.scene.add(dl);
+
+    // Розрізана сфера (півсфера) — внутрішня будова
+    const group = new THREE.Group();
+    this.scene.add(group);
+
+    // Ядро
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(0.6, 32, 32, 0, Math.PI),
+      new THREE.MeshStandardMaterial({ color:0xfbbf24, emissive:0xf59e0b, emissiveIntensity:.6 })
+    );
+    group.add(core);
+
+    // Мантія (півсфера)
+    const mantleGeo = new THREE.SphereGeometry(1.4, 32, 32, 0, Math.PI);
+    const mantle = new THREE.Mesh(mantleGeo, new THREE.MeshStandardMaterial({
+      color:0xdc2626, emissive:0x7f1d1d, emissiveIntensity:.3, side:THREE.DoubleSide, transparent:true, opacity:.85
+    }));
+    group.add(mantle);
+
+    // Кора (півсфера)
+    const crustGeo = new THREE.SphereGeometry(1.5, 32, 32, 0, Math.PI);
+    const crust = new THREE.Mesh(crustGeo, new THREE.MeshStandardMaterial({
+      color:0x22c55e, side:THREE.DoubleSide, transparent:true, opacity:.75
+    }));
+    group.add(crust);
+
+    // Додаємо площину-«зріз»
+    const slicePlane = new THREE.Mesh(
+      new THREE.CircleGeometry(1.5, 32),
+      new THREE.MeshBasicMaterial({ color:0x1e293b, side:THREE.DoubleSide })
+    );
+    slicePlane.rotation.y = -Math.PI/2;
+    slicePlane.position.x = 0.001;
+    group.add(slicePlane);
+
+    // Обертання групи
+    this.group = group;
+    this._rotSpeed = 0.005;
+
+    // Слоти-підписи
+    this.buildSlots(container);
+    this.buildLabels();
+
+    updateSize();
+    window.addEventListener('resize', updateSize);
+    this._updateSize = updateSize;
+  },
+
+  buildSlots(container) {
+    container.querySelectorAll('.drop-slot').forEach(el => el.remove());
+    this.slots = [];
+    const SLOTS = [
+      { id: 'core',    label: 'Ядро',    left: '50%', top: '50%' },
+      { id: 'mantle',  label: 'Мантія',  left: '50%', top: '28%' },
+      { id: 'crust',   label: 'Кора',    left: '50%', top: '10%' }
+    ];
+    // Позиції: центр для ядра, зверху для мантії, найвище для кори
+    SLOTS.forEach(s => {
+      const el = document.createElement('div');
+      el.className = 'drop-slot';
+      el.textContent = s.label;
+      el.style.left = s.left;
+      el.style.top = s.top;
+      el.dataset.target = s.id;
+      el.dataset.filled = 'false';
+      // Drop події
+      el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('hover'); });
+      el.addEventListener('dragleave', () => el.classList.remove('hover'));
+      el.addEventListener('drop', e => {
+        e.preventDefault();
+        el.classList.remove('hover');
+        const label = e.dataTransfer.getData('text/plain');
+        InnerStructure.handleDrop(el, label);
+      });
+      // Touch підтримка (для iOS)
+      el.addEventListener('touchstart', e => {
+        if (InnerStructure._dragging) {
+          InnerStructure.handleDrop(el, InnerStructure._dragging);
+          InnerStructure._dragging = null;
+        }
+      });
+      container.appendChild(el);
+      this.slots.push(el);
+    });
+  },
+
+  buildLabels() {
+    const LABELS = [
+      { id: 'core',   text: '🌋 Ядро' },
+      { id: 'mantle', text: '🔥 Мантія' },
+      { id: 'crust',  text: '🌍 Кора' }
+    ];
+    // Перемішуємо
+    const shuffled = [...LABELS].sort(() => Math.random() - 0.5);
+    const container = $('inner-labels');
+    container.innerHTML = '';
+    this.labels = [];
+    shuffled.forEach(l => {
+      const el = document.createElement('div');
+      el.className = 'drag-label';
+      el.textContent = l.text;
+      el.draggable = true;
+      el.dataset.id = l.id;
+      // Desktop drag
+      el.addEventListener('dragstart', e => {
+        e.dataTransfer.setData('text/plain', l.id);
+      });
+      // Touch підтримка
+      el.addEventListener('touchstart', e => {
+        InnerStructure._dragging = l.id;
+        el.style.opacity = '0.5';
+      });
+      el.addEventListener('touchend', () => {
+        el.style.opacity = '';
+      });
+      container.appendChild(el);
+      this.labels.push(el);
+    });
+  },
+
+  handleDrop(slotEl, labelId) {
+    if (slotEl.dataset.filled === 'true') return;
+    if (!labelId) return;
+    const correct = slotEl.dataset.target === labelId;
+    const labelEl = this.labels.find(l => l.dataset.id === labelId);
+    if (correct) {
+      slotEl.textContent = labelEl.textContent;
+      slotEl.classList.add('filled');
+      slotEl.dataset.filled = 'true';
+      if (labelEl) { labelEl.classList.add('placed', 'correct'); }
+      this.correct++;
+      SoundFX.level();
+      spawnBurst(innerWidth/2, innerHeight/2, ['✅','⭐','🎉']);
+      if (this.correct === 3) {
+        setTimeout(() => {
+          $('inner-status').textContent = '🏆 Молодець! Ти знаєш будову Землі!';
+          $('inner-status').style.color = '#22c55e';
+          PartySystem.trigger();
+        }, 400);
+      }
+    } else {
+      slotEl.classList.add('wrong');
+      if (labelEl) labelEl.classList.add('wrong');
+      SoundFX.pop();
+      setTimeout(() => {
+        slotEl.classList.remove('wrong');
+        if (labelEl) labelEl.classList.remove('wrong');
+      }, 600);
+    }
+  },
+
+  reset() {
+    this.correct = 0;
+    $('inner-status').textContent = '';
+    this.buildSlots($('inner-canvas'));
+    this.buildLabels();
+  },
+
+  loop() {
+    this.animId = requestAnimationFrame(() => this.loop());
+    if (this.group) {
+      this.group.rotation.y += this._rotSpeed;
+    }
+    if (this.renderer && this.camera) {
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+};
+
+/* ============================================================
+   11. АТЛАС АТМОСФЕРИ
+   ============================================================ */
+const ATLAS_TOPICS = [
+  { title: '🌬️ Склад атмосфери', text: 'Атмосфера — це суміш газів: азот (78%), кисень (21%), аргон, вуглекислий газ, водяна пара (1%). Кисень потрібен для дихання!', speak: 'Атмосфера — це суміш газів. Найбільше в ній азоту — сімдесят вісім відсотків, і кисню — двадцять один відсоток. Ще один відсоток — це аргон, вуглекислий газ та водяна пара. Саме кисень потрібен нам для дихання.' },
+  { title: '🔬 Властивості повітря', text: 'Повітря прозоре, безбарвне, без запаху. Воно пружне (можна стиснути), має вагу (1 м³ = 1,2 кг) і займає простір. Тепле повітря легше за холодне.', speak: 'Повітря прозоре, безбарвне і не має запаху. Воно пружне, його можна стиснути. Повітря має вагу і займає простір. Тепле повітря легше за холодне, тому піднімається вгору.' },
+  { title: '💨 Рух повітря — вітер', text: 'Вітер — це рух повітря з місця високого тиску в місце низького. Тепле повітря піднімається, холодне опускається. Чим більша різниця — тим сильніший вітер!', speak: 'Вітер — це рух повітря з місця з високим тиском у місце з низьким. Тепле повітря піднімається, а холодне опускається. Так утворюється вітер.' },
+  { title: '🌡️ Температура повітря упродовж доби', text: 'Найнижча температура — перед сходом сонця (4-6 год). Найвища — після обіду (14-16 год). Уночі земля охолоджується, і повітря стає прохолоднішим.', speak: 'Сонце нагріває землю, а земля нагріває повітря. Найнижча температура буває перед сходом сонця, близько четвертої-шостої години ранку. Найвища — після обіду, о чотирнадцятій-шістнадцятій годині.' },
+  { title: '🌦️ Погода та її зміни', text: 'Погода — стан атмосфери в певному місці в певний час. Показники: температура, тиск, вологість, вітер, опади. Синоптики прогнозують погоду.', speak: 'Погода — це стан атмосфери в певному місці в певний час. Основні показники: температура, тиск, вологість, вітер та опади. Синоптики вимірюють їх приладами і прогнозують погоду.' },
+  { title: '🌾 Народні прикмети погоди', text: '• Ластівки низько — на дощ\n• Дим стелиться — на дощ\n• Роса ввечері — на ясний день\n• Місяць у колі — на вітер\n• Кішка шкребе — на похолодання\n• Бджоли ховаються — на дощ', speak: 'Народні прикмети погоди. Ластівки літають низько — буде дощ. Дим з димаря стелиться — на дощ. Ввечері роса — на ясний день. Місяць у червоному колі — на вітер.' }
+];
+
+const Atlas = {
+  open() {
+    this.render();
+    $('atlas-modal').classList.add('open');
+    SideMenu.close();
+    SoundFX.chime();
+  },
+  close() {
+    $('atlas-modal').classList.remove('open');
+    Speech.stop();
+  },
+  render() {
+    const container = $('atlas-content');
+    container.innerHTML = ATLAS_TOPICS.map((topic, i) => `
+      <div class="atlas-topic">
+        <h4>${topic.title}</h4>
+        <p>${topic.text}</p>
+        <button class="speak-btn" onclick="Atlas.speak(${i}, this)">▶ Прослухати</button>
+      </div>
+    `).join('');
+  },
+  speak(idx, btn) {
+    if (btn.classList.contains('speaking')) {
+      Speech.stop();
+      btn.classList.remove('speaking');
+      btn.textContent = '▶ Прослухати';
+    } else {
+      document.querySelectorAll('.speak-btn').forEach(b => {
+        b.classList.remove('speaking');
+        b.textContent = '▶ Прослухати';
+      });
+      btn.classList.add('speaking');
+      btn.textContent = '⏹ Зупинити';
+      Speech.speak(ATLAS_TOPICS[idx].speak, { onend: () => {
+        btn.classList.remove('speaking');
+        btn.textContent = '▶ Прослухати';
+      }});
+    }
+  }
+};
+
+/* ============================================================
+   12. МІНІ-ГРА "ПОГОДА ЗА ПРИКМЕТАМИ"
+   ============================================================ */
+const WEATHER_QUESTIONS = [
+  { sign: '🐦 Ластівки літають низько над землею...', options: ['☀️ Буде сонячно', '🌧️ Буде дощ', '❄️ Буде сніг'], correct: 1, fact: 'Ластівки літають низько, бо перед дощем комахи опускаються ближче до землі через високу вологість.' },
+  { sign: '💨 Дим з димаря стелиться по землі...', options: ['🌧️ На дощ', '☀️ На спеку', '🌪️ На ураган'], correct: 0, fact: 'Коли дим стелиться, повітря насичене вологою — скоро піде дощ.' },
+  { sign: '🌙 Ввечері випала густа роса...', options: ['🌧️ Буде дощ', '☀️ Буде ясно', '❄️ Буде мороз'], correct: 1, fact: 'Роса випадає при ясному небі. Отже, наступний день буде сонячним.' },
+  { sign: '🐱 Кішка шкребе двері та стіни...', options: ['☀️ На спеку', '❄️ На похолодання', '🌈 На веселку'], correct: 1, fact: 'Кішки чутливі до зміни тиску — перед похолоданням поводяться неспокійно.' },
+  { sign: '🌕 Місяць оточений червоним колом...', options: ['💨 На вітер', '🌧️ На дощ', '☀️ На спеку'], correct: 0, fact: 'Червоне коло навколо Місяця — ознака високої вологості у верхніх шарах атмосфери.' },
+  { sign: '🐝 Бджоли не вилітають з вуликів...', options: ['🌧️ На дощ', '☀️ На спеку', '🌈 На веселку'], correct: 0, fact: 'Перед дощем бджоли відчувають зниження атмосферного тиску і ховаються у вуликах.' }
+];
+
+const WeatherGame = {
+  current: 0, score: 0,
+  open() {
+    this.current = 0; this.score = 0;
+    this.render();
+    $('atlas-modal').classList.add('open');
+    SideMenu.close();
+    SoundFX.chime();
+  },
+  close() {
+    $('atlas-modal').classList.remove('open');
+    Speech.stop();
+  },
+  render() {
+    if (this.current >= WEATHER_QUESTIONS.length) {
+      $('atlas-content').innerHTML = `
+        <div class="atlas-topic" style="text-align:center;">
+          <div style="font-size:60px;margin-bottom:10px;">🏆</div>
+          <h3 style="color:#fde047;font-size:22px;margin-bottom:8px;">Молодець!</h3>
+          <p style="color:#e2e8f0;font-size:15px;margin-bottom:16px;">Ти вгадав ${this.score} з ${WEATHER_QUESTIONS.length} прогнозів!</p>
+          <button onclick="WeatherGame.open()" style="padding:12px 24px;border-radius:999px;background:linear-gradient(90deg,#facc15,#f97316);color:#0f172a;font-weight:bold;font-size:15px;border:none;">🔄 Грати ще</button>
+        </div>`;
+      return;
+    }
+    const q = WEATHER_QUESTIONS[this.current];
+    $('atlas-content').innerHTML = `
+      <div class="atlas-topic">
+        <p style="color:#94a3b8;font-size:12px;margin-bottom:8px;">ПИТАННЯ ${this.current+1} / ${WEATHER_QUESTIONS.length}</p>
+        <h3 style="color:#fde047;font-size:18px;margin-bottom:12px;">${q.sign}</h3>
+        <p style="color:#cbd5e1;font-size:13px;margin-bottom:8px;">Який прогноз за народною прикметою?</p>
+        ${q.options.map((opt, i) => `<div class="atlas-topic" style="cursor:pointer;padding:12px;margin:6px 0;background:rgba(255,255,255,.08);" onclick="WeatherGame.answer(${i})">${opt}</div>`).join('')}
+      </div>`;
+    Speech.speak(q.sign + '. Який прогноз?');
+  },
+  answer(idx) {
+    const q = WEATHER_QUESTIONS[this.current];
+    const cards = document.querySelectorAll('#atlas-content .atlas-topic');
+    cards.forEach((c, i) => {
+      c.style.pointerEvents = 'none';
+      if (i === q.correct + 1) c.style.background = 'rgba(34,197,94,.4)';
+      else if (i === idx + 1) c.style.background = 'rgba(239,68,68,.4)';
+    });
+    if (idx === q.correct) {
+      this.score++;
+      SoundFX.level();
+      spawnBurst(innerWidth/2, innerHeight/2, ['✅','⭐','🎉']);
+      Speech.speak('Правильно! ' + q.fact);
+    } else {
+      SoundFX.pop();
+      spawnBurst(innerWidth/2, innerHeight/2, ['❌','🤔']);
+      Speech.speak('Не зовсім. ' + q.fact);
+    }
+    setTimeout(() => { this.current++; this.render(); }, 3500);
+  }
+};
+
+/* ============================================================
+   13. ЕФЕКТИ
+   ============================================================ */
+function spawnBurst(x, y, pool) {
+  const layer = $('fx-layer');
+  const count = HW.low ? 6 : 10;
+  for (let i=0;i<count;i++) {
+    const el = document.createElement('div');
+    el.className = 'burst-emoji';
+    el.textContent = pool[i % pool.length];
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+    const a = (Math.PI*2*i)/count + (Math.random()-0.5)*0.4;
+    const d = 55 + Math.random()*65;
+    el.style.setProperty('--dx', Math.cos(a)*d + 'px');
+    el.style.setProperty('--dy', Math.sin(a)*d + 'px');
+    el.style.setProperty('--rot', (Math.random()-0.5)*90 + 'deg');
+    layer.appendChild(el);
+    el.addEventListener('animationend', () => el.remove(), { once: true });
+  }
+}
+function spawnConfetti(pool) {
+  const layer = $('fx-layer');
+  const count = HW.low ? 14 : 26;
+  for (let i=0;i<count;i++) {
+    const el = document.createElement('div');
+    el.className = 'confetti-emoji';
+    el.textContent = pool[i % pool.length];
+    el.style.left = (Math.random()*94 + 3) + 'vw';
+    el.style.setProperty('--drift', (Math.random()-0.5)*140 + 'px');
+    el.style.setProperty('--spin', (Math.random()-0.5)*720 + 'deg');
+    el.style.setProperty('--dur', (1.3 + Math.random()*0.9) + 's');
+    layer.appendChild(el);
+    el.addEventListener('animationend', () => el.remove(), { once: true });
+  }
+}
+const PartySystem = {
+  trigger() {
+    SoundFX.party();
+    spawnConfetti(['🎉','✨','🌍','🌟','🎈','🌈','🦋','⭐']);
+    spawnBurst(innerWidth/2, innerHeight/2, ['🎉','🌟','✨']);
+  }
+};
+
+/* ============================================================
+   14. АНІМАЦІЯ
+   ============================================================ */
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+
+  if (spinGroup) {
+    if (State.rotating && !isDragging) {
+      spinGroup.rotation.y += rotVel;
+      rotVel = rotVel * 0.97 + 0.0025 * 0.05;
+    }
+    spinGroup.position.y = Math.sin(t*1.6) * 0.05;
+  }
+
+  // Хмари
+  if (cloudsGroup && cloudsGroup.visible) cloudsGroup.rotation.y = t * 0.04;
+
+  // Ракета — летить по орбіті вгору-вниз (від поверхні до екзосфери)
+  if (layerMeshes.rocketOrbit && layerMeshes.rocketOrbit.visible) {
+    const cycle = (t * 0.3) % 1;
+    const alt = 2.7 + cycle * 1.3; // від 2.7 до 4.0
+    layerMeshes.rocketOrbit.children[0].position.set(0, alt * 0.4, 0);
+    layerMeshes.rocketOrbit.children[0].rotation.z = Math.sin(t*2) * 0.1;
+    // Позиціонуємо ракету нахилено
+    const angle = (t * 0.2) % (Math.PI * 2);
+    layerMeshes.rocketOrbit.rotation.y = angle;
+  }
+
+  // Пташки літають по орбіті в тропосфері
+  if (birdsGroup && birdsGroup.visible) {
+    birdsGroup.rotation.y = t * 0.3;
+    birdsGroup.children.forEach((b, i) => {
+      b.position.y = 0.4 + Math.sin(t * 2 + i) * 0.08;
+    });
+  }
+
+  // Риби плавають
+  if (fishGroup && fishGroup.visible) {
+    fishGroup.rotation.y = t * 0.08;
+  }
+
+  // Хвилі на океані (пульсація)
+  if (layerMeshes.hydrosphere && layerMeshes.hydrosphere.visible) {
+    const ocean = layerMeshes.hydrosphere.children[0];
+    if (ocean) ocean.material.opacity = 0.38 + Math.sin(t * 1.5) * 0.06;
+  }
+
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  if (!camera || !renderer) return;
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = innerHeight > innerWidth ? 50 : 44;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* ============================================================
+   15. СТАРТ
+   ============================================================ */
+window.addEventListener('load', async () => {
+  try {
+    await init3D();
+    LayerSystem.apply('lithosphere');
+    LayerSystem.updateUI('lithosphere');
+    animate();
+    setTimeout(() => {
+      $('info-title').textContent = 'Вітаємо! 🌍';
+      $('info-desc').textContent = 'Це наша планета Земля. Обери шар у меню ☰ або натисни на кнопки шарів. Досліджуй атмосферу, гідросферу, біосферу та літосферу!';
+      $('info-fact').textContent = '💡 Обертай планету пальцем, наближай двома пальцями, став на паузу кнопкою ⏸';
+      $('info-card').classList.add('show');
+      Speech.setInfo('Вітаємо! Це наша планета Земля. Обери шар у меню, щоб дослідити атмосферу, гідросферу, біосферу та літосферу.');
+      setTimeout(() => $('info-card').classList.remove('show'), 12000);
+    }, 800);
+  } catch (err) {
+    console.error('Init error:', err);
+  }
+});
+</script>
+</body>
+</html>
